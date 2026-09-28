@@ -1,0 +1,15 @@
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+.Renviron
+.env
+.env.*
+!.env.example
+results/
+data/
+!examples/data/
+!examples/data/**
+*.log
+__pycache__/
+.DS_Store
