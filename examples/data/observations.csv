@@ -1,0 +1,7 @@
+row_id,entity,class,events,exposure
+r1,001,alpha,2,10
+r2,002,alpha,0,5
+r3,003,beta,1,0
+r4,004,beta,NA,NA
+r5,001,alpha,1,5
+r6,005,gamma,NA,NA
