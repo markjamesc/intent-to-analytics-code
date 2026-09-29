@@ -7,7 +7,22 @@ bundle_path <- Sys.getenv("VERIFIED_RESULTS", unset = file.path(
 ))
 if (!file.exists(bundle_path)) stop("Run examples/grouped_report.R first, or set VERIFIED_RESULTS.")
 bundle <- readRDS(bundle_path)
-if (!is.list(bundle$measured) || is.null(bundle$verified_at)) stop("Invalid example result bundle.")
+valid_summary <- function(metrics) {
+  df <- metrics[["summary"]]
+  columns <- c("group_value", "n_obs", "events", "exposure", "rate")
+  if (!is.data.frame(df) || !identical(names(df), columns) || !nrow(df)) return(FALSE)
+  if (!is.character(df$group_value) || anyNA(df$group_value) || anyDuplicated(df$group_value)) return(FALSE)
+  all(vapply(df[setdiff(columns, "group_value")], function(x) {
+    is.numeric(x) && !any(is.infinite(x) | is.nan(x))
+  }, logical(1)))
+}
+if (!is.list(bundle) || !is.list(bundle[["measured"]]) || !length(bundle[["measured"]]) ||
+    is.null(names(bundle[["measured"]])) || anyNA(names(bundle[["measured"]])) ||
+    any(!nzchar(names(bundle[["measured"]]))) || anyDuplicated(names(bundle[["measured"]])) ||
+    !inherits(bundle[["verified_at"]], "POSIXct") || length(bundle[["verified_at"]]) != 1L ||
+    is.na(bundle[["verified_at"]]) || !all(vapply(bundle[["measured"]], function(metrics) {
+      is.list(metrics) && valid_summary(metrics)
+    }, logical(1)))) stop("Invalid example result bundle.")
 
 ui <- fluidPage(
   titlePanel("Grouped analysis — fictional example"),

@@ -86,6 +86,10 @@ They can share preparation and comparison infrastructure.
 Exact equality applies to IDs, membership, counts, classes and threshold decisions.
 Tolerances are opt-in for named continuous fields. Missing or undeclared fields,
 missing reference tables, duplicate keys and unauthorized empty outputs fail.
+Contract fields must have exact supported names; duplicate or unknown settings
+fail. The supplied comparator rejects numeric Inf/NaN even if both paths match,
+because agreement alone does not validate an overflowed or undefined calculation.
+Declared missing results use NA.
 
 For overlapping groupings, compare membership pairs and per-group results; do not
 assume the sum across overlapping groups equals the ungrouped population total.

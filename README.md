@@ -55,6 +55,9 @@ structure, and correctness. Only stages relevant to the job are emitted.
 | [examples/shiny/app.R](examples/shiny/app.R) | Classic Shiny view of the same verified tables |
 | [examples/sql/source_and_checks.sql](examples/sql/source_and_checks.sql) | MySQL example of checked source delivery |
 | [tests/test_verify_results.R](tests/test_verify_results.R) | Fault-injection tests for the R comparator |
+| [tests/test_inputs_and_properties.R](tests/test_inputs_and_properties.R) | Input failures, overflow and 20 randomized analytical fixtures |
+| [tests/test_shiny.R](tests/test_shiny.R) | Shiny reactive tables/charts and malformed-bundle checks |
+| [tests/test_sql_source.py](tests/test_sql_source.py) | Real MySQL 8 checks in a disposable, offline data directory |
 | [tests/acceptance.md](tests/acceptance.md) | Scenarios for evaluating AI-generated code |
 | [docs/VALIDATION.md](docs/VALIDATION.md) | What was actually tested and what remains untested |
 
@@ -69,6 +72,8 @@ install.packages(c("dplyr", "tidyr", "purrr", "readr", "janitor",
 
 ```sh
 Rscript tests/test_verify_results.R
+Rscript tests/test_grouped_report.R
+Rscript tests/test_inputs_and_properties.R
 Rscript examples/grouped_report.R
 ```
 
@@ -83,6 +88,10 @@ Launch the optional dashboard from the repository root:
 ```r
 shiny::runApp("examples/shiny")
 ```
+
+For the automated Shiny test, install `testthat`, then run
+`Rscript tests/test_shiny.R`. SQL test requirements and the full run record are
+in [docs/VALIDATION.md](docs/VALIDATION.md).
 
 For your own request, use GENERATE.md. The included example demonstrates one
 analysis; it is not a universal engine for arbitrary data or machine learning.

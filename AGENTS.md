@@ -13,3 +13,8 @@ unavailable, record that limitation; do not report execution as passed. Changes 
 the example should also run `Rscript tests/test_grouped_report.R` when its packages
 are available. No model API calls or production database connections are needed
 for repository tests.
+
+For changes to preparation, also run `Rscript tests/test_inputs_and_properties.R`.
+For dashboard changes, run `Rscript tests/test_shiny.R` (requires testthat).
+SQL checks can be exercised with `python3 tests/test_sql_source.py` using the
+disposable MySQL initialization harness described in docs/VALIDATION.md.

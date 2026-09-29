@@ -20,16 +20,31 @@ CONFIG <- list(
 # n_obs counts all observations. A zero or missing denominator produces NA.
 
 # ---- Prep --------------------------------------------------------------------
+parse_measure <- function(x) {
+  # Explicit casting keeps very large scientific-notation values intact.
+  values <- suppressWarnings(as.double(x))
+  if (any(!is.na(x) & is.na(values))) stop("Measure parsing failed.", call. = FALSE)
+  values
+}
+
 prepare <- function(config) {
+  # Inspect original headers before casting so missing or ambiguous names fail early.
+  headers <- names(read_csv(config$input, n_max = 0, col_types = cols(.default = col_character()),
+                            name_repair = "minimal"))
+  clean_headers <- make_clean_names(headers, allow_dupes = TRUE)
+  if (anyDuplicated(clean_headers) || !all(c("row_id", "entity", "class", "events", "exposure") %in% clean_headers)) {
+    stop("Missing required columns or ambiguous cleaned column names.", call. = FALSE)
+  }
+  # Read original names as text, then cast by their cleaned semantic names.
   df <- read_csv(config$input, col_types = cols(
-    row_id = col_character(), entity = col_character(), class = col_character(),
-    events = col_double(), exposure = col_double()
+    .default = col_character()
   )) %>% clean_names()
   if (nrow(problems(df))) stop("Input parsing failed.", call. = FALSE)
+  df <- df %>% mutate(events = parse_measure(events), exposure = parse_measure(exposure))
   if (!nrow(df) || anyNA(df$row_id) || anyDuplicated(df$row_id)) {
     stop("Expected nonempty input and a unique physical row_id.", call. = FALSE)
   }
-  if (!length(config$groups) || anyDuplicated(config$groups) ||
+  if (!is.character(config$groups) || !length(config$groups) || anyNA(config$groups) || anyDuplicated(config$groups) ||
       !all(config$groups %in% names(df))) stop("Invalid grouping configuration.")
   if (anyNA(df[config$groups]) || any(vapply(df[config$groups], function(x)
       any(!nzchar(trimws(x))), logical(1)))) stop("Missing group identity.")

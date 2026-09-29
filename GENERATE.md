@@ -123,6 +123,9 @@ readability for the owner, then abstraction.
 - Use bare fixed column names. Use `.data[[group]]` only for genuinely dynamic names.
   Never use positional columns to infer identities, group keys, or input types.
 - CSV reads use named `cols(...)` and preserve numeric-looking identifiers as text.
+  When raw headers need cleaning, reading all fields explicitly as text followed
+  by checked casts on cleaned named columns is also valid. Reject ambiguous cleaned
+  names and missing required fields before calculating anything.
   Excel may load with `col_types = "text"`, then cast named columns explicitly.
   Check failed parsing. Preserve a mapping if cleaned column names are ambiguous.
 - Join once in preparation; check cardinality and row loss. Do not silently drop
@@ -186,6 +189,9 @@ results only, use a small declared absolute/relative tolerance justified by the
 calculation. Tolerance must not conceal a changed classification or threshold.
 An unverified field, missing reference, failed check, or incomplete coverage blocks
 verified publication. Do not mark a check PASS without executing it.
+Reject misspelled or duplicated comparison-contract fields rather than relying on
+R's partial name matching. Inf/NaN from overflow or undefined arithmetic is a failure
+even when both calculations agree; use NA only according to the stated definition.
 
 Use one plainly named `assure()`/verification entry point at the relevant boundaries.
 Collect checks in a named table. On failure, stop before writing final Excel/RDS or

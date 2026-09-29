@@ -55,7 +55,7 @@ x <- expected; x$summary$n <- as.character(x$summary$n)
 check(!passes(x), "exact-field type change rejected")
 x <- expected; x$summary$rate[1] <- Inf
 check(!passes(x), "finite to infinite rejected")
-check(passes(x, x), "matching infinity preserved")
+check(!passes(x, x), "matching infinity rejected even when both calculations overflow")
 y <- x; y$summary$rate[1] <- -Inf
 check(!passes(y, x), "infinity sign mismatch rejected")
 r <- contract; r$summary$numeric <- "unknown"
@@ -66,6 +66,18 @@ r <- contract; r$summary$abs_tol <- Inf
 check(!passes(rules = r), "infinite tolerance rejected")
 r <- contract; r$summary <- "bad"
 check(!passes(rules = r), "malformed table contract rejected")
+r <- contract; names(r$summary)[names(r$summary) == "abs_tol"] <- "abs_tolerance"
+check(!passes(rules = r), "partial-match tolerance spelling rejected")
+r <- contract; names(r$summary)[names(r$summary) == "keys"] <- "keys_typo"
+check(!passes(rules = r), "partial-match key spelling rejected")
+r <- contract; r$summary <- c(r$summary, list(abs_tol = 100))
+check(!passes(rules = r), "duplicate contract fields rejected")
+r <- contract; r$summary$allow_empty <- "TRUE"
+check(!passes(rules = r), "nonlogical empty-output permission rejected")
+x <- expected; x$summary$rate[2] <- NaN
+check(!passes(x, x), "matching NaN rejected")
+x <- expected; x$summary$n <- c(Inf, 1)
+check(!passes(x, x), "infinity in exact fields rejected")
 x <- expected; x$summary <- x$summary[FALSE, ]
 check(!passes(x, x), "empty result rejected by default")
 r <- contract; r$summary$allow_empty <- TRUE
