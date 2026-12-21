@@ -8,6 +8,7 @@ from openpyxl import load_workbook
 from openpyxl.utils.cell import range_to_tuple
 
 from .office import convert
+from .embedded import reader_input, verify_embedded
 from .common import compare, number, require
 
 ERROR = re.compile(r"#(?:REF!|DIV/0!|VALUE!|NAME\?|N/A|NUM!|NULL!)", re.I)
@@ -20,8 +21,8 @@ def scan(book):
                     f"{sheet.title}!{cell.coordinate} {cell.value}")
 
 
-def cached(path, book, versions, allow_cached, limitations):
-    values = load_workbook(path, data_only=True)
+def cached(path, book, versions, allow_cached, limitations, source_file):
+    values = load_workbook(source_file, data_only=True)
     scan(values)
     office = shutil.which("soffice") or shutil.which("libreoffice")
     if office:
@@ -62,12 +63,17 @@ def vector(book, formula):
 
 def verify(path, d, ref, c, versions, allow_cached, limitations):
     require(path.suffix.lower() == ".xlsx", "expected .xlsx")
-    book = load_workbook(path)
+    source_file = reader_input(path) if d.get("embedded_plots") else path
+    book = load_workbook(source_file)
     require(set(d["sheets"]) <= set(book.sheetnames), "missing sheet")
     scan(book)
     if not d.get("require_formulas", True):
         limitations.append("Excel require_formulas=false")
-    values, mode = cached(path, book, versions, allow_cached, limitations)
+    if d.get("embedded_plots") and not any(
+            cell.data_type == "f" for sheet in book for cell in sheet._cells.values()):
+        values, mode = book, "literal cells only"
+    else:
+        values, mode = cached(path, book, versions, allow_cached, limitations, source_file)
     yield "excel_cells", mode + ", no error tokens"
 
     def check(value, contract, key, location):
@@ -79,15 +85,20 @@ def verify(path, d, ref, c, versions, allow_cached, limitations):
             require(type(value) in (int, float), f"{location} expected numeric cell")
         compare(value, ref[index][metric], c["tolerance"], location)
 
+    if d.get("embedded_plots"):
+        yield "excel_embedded_plots", verify_embedded(
+            path, d["embedded_plots"], book, values, ref, c, check, versions, limitations)
+
+    kpis, declared = d.get("kpis", []), d.get("charts", [])
     formulas = 0
-    for kpi in d["kpis"]:
+    for kpi in kpis:
         sheet, addr = kpi["sheet"], kpi["cell"]
         formula = book[sheet][addr].data_type == "f"
         formulas += formula
         require(formula or not d.get("require_formulas", True), f"{sheet}!{addr} expected formula")
         check(values[sheet][addr].value, kpi, kpi["key"], f"{sheet}!{addr}")
-    yield "excel_kpis", f"{len(d['kpis'])} matched, {formulas} formulas"
-    for chart in d["charts"]:
+    yield "excel_kpis", f"{len(kpis)} matched, {formulas} formulas"
+    for chart in declared:
         charts = book[chart["sheet"]]._charts
         require(len(charts) >= chart["index"], f"missing chart on {chart['sheet']}")
         series = charts[chart["index"] - 1].series
@@ -113,4 +124,4 @@ def verify(path, d, ref, c, versions, allow_cached, limitations):
                 require(contract.get("categories") == "none", "missing category reference")
             for value, key in zip(points, contract["keys"]):
                 check(value, contract, key, f"{formula} {key}")
-    yield "excel_charts", f"{len(d['charts'])} declared charts matched"
+    yield "excel_charts", f"{len(declared)} declared charts matched"

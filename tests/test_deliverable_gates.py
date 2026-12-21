@@ -7,6 +7,9 @@ import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from copy import deepcopy
+from datetime import date, datetime
+from xml.etree import ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
 
@@ -165,6 +168,287 @@ shinyApp(ui, server)
         self.gate("expected 10")
         (self.root / self.d["manifest"]).unlink()
         self.gate("packages.txt")
+
+    def embedded_fixture(self):
+        self.fixture("excel")
+        self.book = Workbook()
+        self.book.remove(self.book.active)
+        self.spec["canonical"]["keys"] = ["grain", "month"]
+        for path in ("a", "b"):
+            self.write(path, "grain,month,revenue\nEast,Jan,0.1\nEast,Feb,0.2\nWest,Mar,0.3\n")
+        entries = []
+        self.d = self.spec["deliverable"] = {"sheets": ["East", "West"], "embedded_plots": entries}
+        for name in self.d["sheets"]:
+            sheet = self.book.create_sheet(name)
+            sheet.freeze_panes = "B2"
+            sheet.append(["Month", "Share"])
+            for month, share in ([("Jan", .1), ("Feb", .2)] if name == "East" else [("Mar", .3)]):
+                sheet.append([month, share])
+                sheet.cell(sheet.max_row, 2).number_format = "0.0%"
+            entries.append(dict(sheet=name, min_plots=1, freeze_panes="B2", table=dict(
+                header_row=1, key_columns={"month": "Month"}, metric_columns={"revenue": "Share"},
+                percent_columns=["Share"])))
+        self.east = self.book["East"]
+
+    def add_plots(self, *names, image_format="PNG"):
+        from openpyxl.drawing.image import Image
+        try:
+            from PIL import Image as Raster
+        except ImportError:
+            self.skipTest("openpyxl image fixtures require Pillow")
+        for name in names:
+            data = io.BytesIO()
+            Raster.new("RGB", (8, 6), "green").save(data, format=image_format)
+            self.book[name].add_image(Image(data), "D2")
+
+    def test_embedded_openxlsx(self):
+        import os
+        import subprocess
+        r = os.environ.get("DELIVERABLE_RSCRIPT") or shutil.which("Rscript")
+        probe = 'quit(status=as.integer(!requireNamespace("openxlsx", quietly=TRUE) || !capabilities("png")))'
+        if not r or subprocess.call([r, "-e", probe]):
+            self.skipTest("requires R with openxlsx")
+        self.embedded_fixture()
+        subprocess.run([r, "-e", """
+library(openxlsx)
+wb <- createWorkbook()
+pdf(NULL)
+dev.control(displaylist = "enable")
+for (name in c("East", "West")) {
+  addWorksheet(wb, name)
+  freezePane(wb, name, firstActiveRow = 2, firstActiveCol = 2)
+  tbl <- data.frame(Month = c("Jan", "Feb", "Mar"), Share = (1:3) / 10)
+  tbl <- tbl[if (name == "East") 1:2 else 3, ]
+  writeData(wb, name, tbl)
+  addStyle(wb, name, createStyle(numFmt = "PERCENTAGE"), rows = 1 + seq_len(nrow(tbl)), cols = 2)
+  barplot(tbl$Share)
+  insertPlot(wb, name, startCol = 5, fileType = "png")
+}
+dev.off()
+saveWorkbook(wb, "book.xlsx")
+"""], cwd=self.root, check=True, stdout=subprocess.PIPE)
+        self.assertIn("excel_embedded_plots East=1, West=1", self.gate(save=False))
+
+    def test_embedded_scope(self):
+        self.embedded_fixture()
+        self.east.title = "Other"
+        self.d["sheets"][0] = "Other"
+        self.d["charts"] = []
+        self.d["embedded_plots"][0].update(sheet="Other", scope={"grain": "East"})
+        self.add_plots("Other", "West")
+        self.gate()
+        self.d["embedded_plots"][0]["min_plots"] = 2
+        self.gate("only 1 anchored", save=False)
+        self.d["embedded_plots"][0]["min_plots"] = 0
+        self.gate("min_plots", save=False)
+        self.d["embedded_plots"] = []
+        self.gate("not valid", save=False)
+
+    def test_embedded_missing_or_wrong_sheet(self):
+        for plots in [(), ("West", "West")]:
+            with self.subTest(plots=plots):
+                self.embedded_fixture()
+                self.add_plots(*plots)
+                self.gate("East only 0 anchored")
+
+    def test_embedded_mixed_chart_and_picture(self):
+        self.fixture("excel")
+        self.summary["B2"] = 10
+        self.d["require_formulas"] = False
+        self.month["A2"], self.month["A3"] = "2026-01", "2026-02"
+        self.d["charts"][0]["series"][0].pop("category_labels")
+        self.d["embedded_plots"] = [dict(sheet="Monthly", min_plots=1, table=dict(
+            header_row=1, key_columns={"month": "Month"}, metric_columns={"revenue": "Revenue"}))]
+        self.gate("Monthly only 0 anchored")
+        self.add_plots("Monthly", image_format="JPEG")
+        self.assertIn("excel_charts 1 declared", self.gate())
+        self.d["charts"][0]["index"] = 2
+        self.gate("missing chart", save=False)
+
+    def edit_part(self, name, edit):
+        with zipfile.ZipFile(io.BytesIO(self.artifact.read_bytes())) as src, \
+                zipfile.ZipFile(self.artifact, "w") as dst:
+            self.assertIn(name, src.namelist())
+            for part in src.namelist():
+                data = src.read(part)
+                if part == name:
+                    root = ET.fromstring(data)
+                    edit(root)
+                    data = ET.tostring(root)
+                dst.writestr(part, data)
+
+    def plotted_book(self):
+        self.embedded_fixture()
+        self.add_plots("East", "West")
+        self.book.save(self.artifact)
+
+    def test_embedded_frozen_boundary(self):
+        for state, split, top, valid in [
+            ("frozen", 1, "B40", True), ("frozenSplit", 1, "B40", True),
+            ("frozen", 5, "B2", False), ("frozen", None, "B2", False),
+            ("split", 1, "B2", False),
+        ]:
+            with self.subTest(state=state, split=split):
+                self.embedded_fixture()
+                pane = self.east.sheet_view.pane
+                pane.state, pane.ySplit, pane.topLeftCell = state, split, top
+                self.add_plots("East", "West")
+                self.gate(None if valid else "frozen pane")
+
+    def test_embedded_duplicate_anchor(self):
+        self.plotted_book()
+        self.d["embedded_plots"][0]["min_plots"] = 2
+        self.edit_part("xl/drawings/drawing1.xml", lambda root: root.append(root[0]))
+        self.gate("East only 1 anchored", save=False)
+
+    def test_embedded_hidden_picture(self):
+        for flag in ("1", "true"):
+            with self.subTest(flag=flag):
+                self.plotted_book()
+                self.edit_part("xl/drawings/drawing1.xml",
+                               lambda root: root.find(".//{*}cNvPr").set("hidden", flag))
+                self.gate("East only 0 anchored", save=False)
+
+    def test_embedded_missing_or_zero_extent(self):
+        for kind in ("zero", "missing", "absolute", "twoCell"):
+            with self.subTest(kind=kind):
+                self.plotted_book()
+
+                def collapse(root):
+                    anchor = root[0]
+                    ext = anchor.find("{*}ext")
+                    if kind == "zero":
+                        ext.set("cx", "0")
+                    elif kind == "missing":
+                        anchor.remove(ext)
+                    elif kind == "absolute":
+                        anchor.tag = anchor.tag.replace("oneCell", "absolute")
+                        start = anchor.find("{*}from")
+                        start.clear()
+                        start.tag = start.tag.replace("}from", "}pos")
+                        start.attrib.update(x="0", y="0")
+                        ext.set("cy", "0")
+                    else:
+                        anchor.tag = anchor.tag.replace("oneCell", "twoCell")
+                        anchor.remove(ext)
+                        end = deepcopy(anchor.find("{*}from"))
+                        end.tag = end.tag.replace("from", "to")
+                        anchor.insert(1, end)
+
+                self.edit_part("xl/drawings/drawing1.xml", collapse)
+                self.gate("East only 0 anchored", save=False)
+
+    def test_embedded_hidden_sheet(self):
+        for state in ("hidden", "veryHidden"):
+            with self.subTest(state=state):
+                self.embedded_fixture()
+                self.east.sheet_state = state
+                self.add_plots("East", "West")
+                self.gate("hidden sheet East")
+
+    def test_embedded_shared_drawing(self):
+        self.plotted_book()
+        self.d["embedded_plots"].pop()
+        self.edit_part("xl/worksheets/_rels/sheet1.xml.rels",
+                       lambda root: root[0].set("Target", "../drawings/drawing2.xml"))
+        self.gate("shared drawing", save=False)
+
+    def test_embedded_percent_literals(self):
+        for fmt in ('0"%"', r"0\%", '0" percent %"'):
+            with self.subTest(fmt=fmt):
+                self.embedded_fixture()
+                self.east["B2"].number_format = fmt
+                self.add_plots("East", "West")
+                self.gate("percentage format")
+
+    def test_embedded_pillow_receipt(self):
+        self.plotted_book()
+        import PIL
+        self.gate(save=False)
+        self.assertEqual(self.report["tool_versions"]["Pillow"], PIL.__version__)
+        with patch.dict("sys.modules", {"PIL": None}):
+            self.gate(save=False)
+        self.assertNotIn("Pillow", self.report["tool_versions"])
+        self.assertIn("structural only", str(self.report["limitations"]))
+
+    def test_embedded_group_picture(self):
+        self.plotted_book()
+
+        def group(root):
+            anchor = root[0]
+            pic = anchor.find("{*}pic")
+            anchor.remove(pic)
+            prefix = pic.tag.removesuffix("pic")
+            container = ET.Element(prefix + "grpSp")
+            props = ET.SubElement(container, prefix + "nvGrpSpPr")
+            ET.SubElement(props, prefix + "cNvPr", id="2", name="Group")
+            ET.SubElement(props, prefix + "cNvGrpSpPr")
+            ET.SubElement(container, prefix + "grpSpPr")
+            container.append(pic)
+            anchor.insert(2, container)
+
+        self.edit_part("xl/drawings/drawing1.xml", group)
+        self.gate(save=False)
+
+    def test_embedded_encoded_target(self):
+        self.plotted_book()
+        self.edit_part("xl/drawings/_rels/drawing1.xml.rels",
+                       lambda root: root[0].set("Target", "../media/image%31.png"))
+        self.gate(save=False)
+
+    def test_embedded_date_keys(self):
+        self.embedded_fixture()
+        self.east["A2"] = date(2026, 1, 1)
+        self.east["A3"] = datetime(2026, 2, 1, 12)
+        for name in ("a", "b"):
+            data = (self.root / name).read_text()
+            self.write(name, data.replace("Jan", "2026-01-01").replace("Feb", "2026-02-01"))
+        self.add_plots("East", "West")
+        self.gate()
+
+    def test_embedded_anchor_types(self):
+        from openpyxl.drawing.spreadsheet_drawing import AbsoluteAnchor, TwoCellAnchor
+        self.embedded_fixture()
+        self.add_plots("East", "West")
+        anchor = AbsoluteAnchor()
+        anchor.ext.cx, anchor.ext.cy = 80000, 60000
+        self.east._images[0].anchor = anchor
+        two_cell = TwoCellAnchor()
+        two_cell.to.col, two_cell.to.rowOff = 2, 60000
+        self.book["West"]._images[0].anchor = two_cell
+        self.gate()
+
+    def test_embedded_bad_media(self):
+        self.embedded_fixture()
+        self.add_plots("East", "West")
+        self.book.save(self.artifact)
+        original = self.artifact.read_bytes()
+        for bad in (b"", b"not png", b"\x89PNG\r\n\x1a\n"):
+            with self.subTest(data=bad):
+                with zipfile.ZipFile(io.BytesIO(original)) as src, zipfile.ZipFile(self.artifact, "w") as dst:
+                    for name in src.namelist():
+                        dst.writestr(name, bad if name.endswith("image1.png") else src.read(name))
+                self.gate("invalid image", save=False)
+
+    def test_embedded_table(self):
+        for change, reason in [
+            (lambda s: setattr(s, "freeze_panes", None), "frozen pane"),
+            (lambda s: setattr(s, "freeze_panes", "C2"), "frozen pane"),
+            (lambda s: setattr(s["B2"], "value", .4), "expected 0.1"),
+            (lambda s: s.delete_rows(3), "missing keys"),
+            (lambda s: s.append(["Apr", .1]), "extra key"),
+            (lambda s: s.append(["Jan", .1]), "duplicate key"),
+            (lambda s: setattr(s["B2"], "value", "0.1"), "numeric cell"),
+            (lambda s: setattr(s["B2"], "value", None), "numeric cell"),
+            (lambda s: setattr(s["B2"], "number_format", "General"), "percentage format"),
+            (lambda s: setattr(s["B1"], "value", "Other"), "missing header"),
+            (lambda s: setattr(s["C1"], "value", "Share"), "duplicate header"),
+            (lambda s: setattr(s["F2"], "value", "#REF!"), "#REF!"),
+        ]:
+            with self.subTest(reason=reason):
+                self.embedded_fixture()
+                change(self.east)
+                self.gate(reason)
 
     def test_excel_cache_required(self):
         self.fixture("excel")

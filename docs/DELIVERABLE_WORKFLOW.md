@@ -43,6 +43,39 @@ python3 -m unittest discover -s tests -p 'test_deliverable_gates.py' -v
   Check sheets, errors, numeric cells, KPIs and ordered series by one-based chart
   index. Supply one `category_labels` string per key in order or use the sole
   non-grain key field. Declare `"categories": "none"` for absent references.
+- Excel requires nonempty `charts` or `embedded_plots` (both are allowed).
+  With embedded plots, `kpis` may be omitted and literal-only books need no
+  recalculation. For each [openxlsx report](r_deliverable_architecture.md)
+  sheet, add an entry like this to `deliverable.embedded_plots`.
+
+  ```json
+  {
+    "sheet": "segment", "freeze_panes": "B2", "min_plots": 1,
+    "table": {
+      "header_row": 1, "start_col": 1,
+      "key_columns": {"category": "category"},
+      "metric_columns": {"orders": "orders", "on_time_orders": "on_time_orders",
+                         "on_time_rate": "on_time_rate"},
+      "percent_columns": ["on_time_rate"]
+    }
+  }
+  ```
+
+  Header positions are one-based. `start_col` defaults to 1. Map all metrics
+  and every key outside the scope to unique headers. By default, filter Track B
+  by `grain` equal to the sheet name if that key exists, otherwise use all rows.
+  An explicit `"scope": {"grain": "segment"}` replaces that filter with exact
+  key matches. Supply one row per scoped key through the last worksheet row.
+  Optional `freeze_panes` and `percent_columns` check the original layout.
+  Frozen boundaries follow the split counts even after scrolling. Quoted or
+  escaped percent signs do not apply percentage scaling. Date keys use ISO dates.
+  Each declared sheet must be visible. Drawing parts cannot be shared across
+  worksheets. The receipt counts distinct PNG/JPEG media paths per sheet
+  (minimum one), excluding hidden pictures and anchors without positive area.
+  Grouped pictures count too.
+  Image checks cover file structure and dimensions, with additional decoding
+  when Pillow is installed. Receipts record its version or flag structural-only
+  checks. These checks cannot establish what the pixels represent.
 - Shiny uses Rscript on PATH or `DELIVERABLE_RSCRIPT`. Static checks require
   literal IDs inside `ui`, render bindings inside `server`, a manifest and
   snapshot CSV parity. Each output must name its metric and contain the snapshot
