@@ -9,6 +9,7 @@ cfg <- list(
   workbook = file.path(output_dir, "dispatch.xlsx"),
   workflow = file.path(output_dir, "workflow.rds"),
   model_note = file.path(output_dir, "model.txt"),
+  report_title = "Order Dispatch Performance",
   dates = as.Date(c("2026-01-01", "2026-03-31")),
   shop_count = 6L,
   window = 7L,

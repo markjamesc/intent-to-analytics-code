@@ -18,5 +18,16 @@ if (requireNamespace("tidymodels", quietly = TRUE)) {
 } else {
   writeLines("Skipped optional model because tidymodels is unavailable.", cfg$model_note)
 }
-write_report(tables, cfg)
+
+# Count each order once, using just the segment partition. Check the headline
+# against individual source rows before handing any values to the publisher.
+segment <- tables$segment
+total <- sum(segment$orders)
+on_time <- sum(segment$on_time_orders)
+overall <- on_time / total
+stopifnot(total == nrow(orders), on_time == sum(orders$dispatch_hours <= cfg$dispatch_limit),
+          abs(overall - (1 - mean(orders$dispatch_hours > cfg$dispatch_limit))) <= 1e-12)
+summary_values <- list(total = total, on_time = on_time, overall = overall,
+                       shops = n_distinct(orders$shop_id))
+write_report(tables, summary_values, cfg)
 saveRDS(tables, cfg$tables)

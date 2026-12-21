@@ -75,17 +75,35 @@ predictions in the saved tables and records the comparison or skip reason in
 
 ## 5. Present the same results twice
 
-**Build.** Keep `R/plots.R` free of graphics devices and file writes. Return a ggplot
-object from the selected table, grouping name and configuration. Use a zero baseline
-for bars and a common percentage axis. A point in the optional prediction view
-represents one held-out order.
+**Build.** The runner sums the verified segment counts once and divides on-time
+orders by total orders. It checks both counts and the overall rate against the
+individual orders. This weights each order equally even when segment sizes differ.
+The shop count comes from the complete, validated shop-by-day grid.
 
-**Deliver.** In `R/excel.R`, iterate over named tables with `iwalk()`. Write numeric
-fractions, apply percentage formatting, freeze the first row and column and place the
-plot two blank columns beyond the table. Enable the graphics display list for
-headless device copying. Read the workbook back to check table values and sheet names.
-For a separate artifact check, declare the sheets in the
-[deliverable workflow](DELIVERABLE_WORKFLOW.md) and recompute Track B from the raw CSVs.
+Keep `R/plots.R` free of graphics devices and file writes. Both views use
+`theme_report()` and a common percentage axis. Bars start at zero and show exact
+rates rounded to one decimal place. Teal marks all leaders. The Summary chart adds
+a dashed line for the overall rate. Each point in the predictions view represents
+one held-out order on its target date.
+
+**Deliver.** In `R/excel.R`, `report_pages()` adds Summary and Metadata around
+the named detail tables. Summary pairs numeric KPIs with the best and worst
+segments and the order window. Metadata records the UTC run time, source counts
+and metric definitions. The optional predictions page and its definitions appear
+only when the runner fits the model. These extra workbook views stay out of the
+dashboard's saved tables.
+
+Use `iwalk()` to give every sheet a title, scope and data-driven takeaway above
+a filtered Excel table. Hide gridlines, freeze at B6 and leave one blank column
+between the table and its PNG. Enable the graphics display list for headless
+copying. Fit each landscape sheet to one page, using larger paper for predictions
+to accommodate the full holdout. Read back every table from row 5 and check sheet
+order, headers and values, including the numeric cells in Summary's mixed column.
+
+For a separate [deliverable check](DELIVERABLE_WORKFLOW.md), set each segment and
+region embedded plot's `table.header_row` to `5` and `freeze_panes` to `B6`.
+Keep the original field names and leave the columns below each table empty.
+Recompute Track B from the raw CSVs.
 
 In `app/app.R`, a sidebar selects a saved table. The plot card calls the same builder
 as Excel. The table card displays the underlying values. Restart the app after a
