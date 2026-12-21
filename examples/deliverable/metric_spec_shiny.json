@@ -1,0 +1,76 @@
+{
+  "note": "Fictional example only. Bind revenue with renderText({read.csv(\"metrics.csv\")$revenue[as.integer(input$month)]}).",
+  "spec_version": "deliverable-v01",
+  "deliverable_type": "shiny",
+  "lock": {
+    "owner_lock_1": true,
+    "locked_at": "2026-07-01T12:00:00Z",
+    "locked_by": "owner"
+  },
+  "sources": {
+    "schema_snapshot": "schema_snapshot.json"
+  },
+  "canonical": {
+    "keys": [
+      "month"
+    ],
+    "value_columns": [
+      "revenue"
+    ],
+    "tolerance": {
+      "abs": 1e-09,
+      "rel": 1e-09
+    }
+  },
+  "metrics": [
+    {
+      "id": "revenue",
+      "label": "Revenue",
+      "definition": "Sum paid amounts by calendar month in USD.",
+      "tables": [
+        "orders"
+      ],
+      "columns": [
+        "orders.amount",
+        "orders.day",
+        "orders.status"
+      ],
+      "joins": [],
+      "filters": [
+        "orders.status = 'paid'"
+      ],
+      "deduplication": {
+        "rule": "none",
+        "keys": []
+      },
+      "date_window": {
+        "column": "orders.day",
+        "start": "2026-01-01",
+        "end": "2026-02-28",
+        "inclusive": true
+      },
+      "aggregation": "sum"
+    }
+  ],
+  "deliverable": {
+    "files": [
+      "app/app.R"
+    ],
+    "inputs": [
+      {
+        "id": "month",
+        "ui": "selectInput"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "revenue",
+        "ui": "textOutput",
+        "render": "renderText",
+        "metric": "revenue"
+      }
+    ],
+    "manifest": "app/packages.txt",
+    "snapshot": "app/metrics.csv"
+  }
+}

@@ -47,6 +47,7 @@ structure, and correctness. Only stages relevant to the job are emitted.
 | File | Purpose |
 |---|---|
 | [GENERATE.md](GENERATE.md) | Complete instructions for one AI; the everyday entry point |
+| [Grounded Deliverable Workflow](docs/DELIVERABLE_WORKFLOW.md) | Verify a requested workbook, Shiny app or ML deliverable against independently computed metrics |
 | [docs/DESIGN.md](docs/DESIGN.md) | Architecture, workflow, inputs/outputs, validation, and implementation scope |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Requirements settled during the design discussion |
 | [docs/SOURCES.md](docs/SOURCES.md) | Exact upstream source version and adaptations |

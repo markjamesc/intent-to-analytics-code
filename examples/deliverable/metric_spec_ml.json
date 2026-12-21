@@ -1,0 +1,70 @@
+{
+  "note": "Fictional example only.",
+  "spec_version": "deliverable-v01",
+  "deliverable_type": "ml",
+  "lock": {
+    "owner_lock_1": true,
+    "locked_at": "2026-07-01T12:00:00Z",
+    "locked_by": "owner"
+  },
+  "sources": {
+    "schema_snapshot": "schema_snapshot.json"
+  },
+  "canonical": {
+    "keys": [
+      "model"
+    ],
+    "value_columns": [
+      "mae"
+    ],
+    "tolerance": {
+      "abs": 1e-09,
+      "rel": 1e-09
+    }
+  },
+  "metrics": [
+    {
+      "id": "mae",
+      "label": "Mean absolute error",
+      "definition": "Mean absolute prediction error per model on held-out scores.",
+      "tables": [
+        "scores"
+      ],
+      "columns": [
+        "scores.actual",
+        "scores.prediction",
+        "scores.model"
+      ],
+      "joins": [],
+      "filters": [],
+      "deduplication": {
+        "rule": "none",
+        "keys": []
+      },
+      "date_window": {
+        "none": true,
+        "reason": "All held-out scores"
+      },
+      "aggregation": "AVG(ABS(scores.actual - scores.prediction))"
+    }
+  ],
+  "deliverable": {
+    "target": "scores.actual",
+    "split": "group",
+    "guardrails": [
+      "Fit preprocessing on train only",
+      "Exclude target from features"
+    ],
+    "baseline": "mean",
+    "candidate": "tree",
+    "evaluation_metrics": [
+      "mae"
+    ],
+    "seed": 17,
+    "splits": "pipeline/splits.csv",
+    "evaluation": "pipeline/evaluation.csv",
+    "metadata": "pipeline/metadata.json",
+    "rerun": "pipeline/rerun.csv",
+    "predictions": "pipeline/predictions.csv"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "note": "Fictional example only.",
+  "tables": {
+    "orders": [
+      "id",
+      "amount",
+      "day",
+      "status"
+    ],
+    "scores": [
+      "id",
+      "actual",
+      "prediction",
+      "model"
+    ]
+  }
+}
